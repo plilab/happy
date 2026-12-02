@@ -243,9 +243,10 @@ happyMonadReduce to get polymorphic recursion.  Sigh.
 >       interleave "\n\n"
 >          (zipWith produceReduction (drop n_starts prods) [ n_starts .. ])
 
->    produceReduction (Production nt toks (code,vars_used) _) i
+>    produceReduction (Production nt tokss (code,vars_used) _) i
 
 >     | is_monad_prod && (use_monad || imported_identity')
+>     , let toks = map fst tokss
 >       = mkReductionHdr (showInt lt) monad_reduce
 >       . char '(' . interleave (" `HappyStk`\n" ++ indentStr) tokPatterns
 >       . str "happyRest) tk\n" . indent . str " = happyThen ("
@@ -256,6 +257,7 @@ happyMonadReduce to get polymorphic recursion.  Sigh.
 >       . str "\n" . indent . str ") (\\r -> happyReturn (" . this_absSynCon . str " r))"
 
 >     | specReduceFun lt
+>     , let toks = map fst tokss
 >       = mkReductionHdr id ("happySpecReduce_" ++ show lt)
 >       . interleave ("\n" ++ indentStr) tokPatterns
 >       . str " =  "
@@ -280,6 +282,7 @@ happyMonadReduce to get polymorphic recursion.  Sigh.
 >          )
 
 >       where
+>               toks = map fst tokss
 >               (code', is_monad_prod, monad_pass_token, monad_reduce)
 >                     = case code of
 >                         '%':'%':code1 -> (code1, True, True, "happyMonad2Reduce")
@@ -834,8 +837,8 @@ Replace all the $n variables with happy_vars, and return a list of all the
 vars used in this piece of code.
 
 > actionVal :: LRAction -> Int
-> actionVal (LR'Shift  state _) = state + 1
-> actionVal (LR'Reduce rule _)  = -(rule + 1)
+> actionVal (LR'Shift  state _ _) = state + 1
+> actionVal (LR'Reduce rule _ _) = -(rule + 1)
 > actionVal LR'Accept           = -1
 > actionVal (LR'Multiple _ a)   = actionVal a
 > actionVal LR'Fail             = 0
@@ -850,8 +853,8 @@ See notes under "Action Tables" above for some subtleties in this function.
 >   = case act of
 >
 >       -- use error reduction as the default action, if there is one.
->       LR'Reduce _ _                 -> act
->       LR'Multiple _ (LR'Reduce _ _) -> act
+>       LR'Reduce _ _ _                 -> act
+>       LR'Multiple _ (LR'Reduce _ _ _) -> act
 >
 >       -- if the error token is shifted or otherwise, don't generate
 >       -- a default reduction action.  This is *important*!
@@ -880,8 +883,8 @@ See notes under "Action Tables" above for some subtleties in this function.
 >     error_acts = [ act | (e, act) <- actions, e == errorTok ]
 >     catch_acts = [ act | (e, act) <- actions, e == catchTok ]
 >     reduces
->           =  [ act | (_, act@(LR'Reduce _ _)) <- actions ]
->           ++ [ act | (_, LR'Multiple _ act@(LR'Reduce _ _)) <- actions ]
+>           =  [ act | (_, act@(LR'Reduce _ _ _)) <- actions ]
+>           ++ [ act | (_, LR'Multiple _ act@(LR'Reduce _ _ _)) <- actions ]
 
 -----------------------------------------------------------------------------
 -- Generate packed parsing tables.
@@ -985,7 +988,7 @@ and @check@ as the way to detect "collisions" (i.e., default entries).
 >        shifted_catch_states = -- collect the states in which we have just shifted a catchTok
 >          nub [ to_state | (_from_state, acts) <- assocs action
 >                         , let (_err:catch:_) = assocs acts
->                         , (_tok, LR'Shift to_state _) <- return catch ]
+>                         , (_tok, LR'Shift to_state _ _) <- return catch ]
 >
 >        -- adjust terminals by -(fst_term+2), so they start at 2 (error is 0, catch is 1).
 >        --  (see ARRAY_NOTES)

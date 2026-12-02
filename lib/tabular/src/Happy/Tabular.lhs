@@ -14,12 +14,15 @@
 > import Data.Array( Array, assocs, elems, (!) )
 > import Data.List ( nub )
 
+> import Data.Map (Map)
+> import Happy.Indentation
+
 > data Tables =
 >   Tables {
 >     lr0items         :: [ItemSetWithGotos],
->     la_spont         :: [(Int, Lr0Item, NameSet)],
->     la_prop          :: Array Int [(Lr0Item, Int, Lr0Item)],
->     lookaheads       :: Array Int [(Lr0Item, NameSet)],
+>     la_spont         :: [(Int, Lr0Item, Map Name LookaheadRel)],
+>     la_prop          :: Array Int [(Lr0Item, Int, Lr0Item, IndentRel)],
+>     lookaheads       :: Array Int [(Lr0Item, Map Name LookaheadRel)],
 >     lr1items         :: [ ([Lr1Item], [(Name,Int)]) ],
 >     gotoTable        :: GotoTable,
 >     actionTable      :: ActionTable,
@@ -71,7 +74,7 @@ Find unused rules and tokens
 >       unused_rules     = filter (`notElem` used_rules ) [0..n_prods-1]
 
 > is_shift :: LRAction -> Bool
-> is_shift (LR'Shift _ _)             = True
+> is_shift (LR'Shift _ _ _)             = True
 > is_shift (LR'Multiple _ LR'Shift{}) = True
 > is_shift _                          = False
 
@@ -82,12 +85,12 @@ selects what counts as a reduction when calculating used/unused
 
 > select_all_reductions :: SelectReductions
 > select_all_reductions = go
->   where go (LR'Reduce r _)    = [r]
+>   where go (LR'Reduce r _ _)  = [r]
 >         go (LR'Multiple as a) = concatMap go (a : as)
 >         go _                  = []
 
 > select_first_reduction :: SelectReductions
 > select_first_reduction = go
->   where go (LR'Reduce r _)   = [r]
+>   where go (LR'Reduce r _ _) = [r]
 >         go (LR'Multiple _ a) = go a   -- eg R/R conflict
 >         go _                 = []
