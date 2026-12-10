@@ -68,6 +68,10 @@ Produce the complete output file.
 >       . str comment
 >               -- comment goes *after* the module header, so that we
 >               -- don't screw up any OPTIONS pragmas in the header.
+>       . (if debugReductionTrace
+>             then str "#define HAPPY_REDUCTION_TRACE\n"
+>               . str "import qualified Debug.Trace as Happy_Debug_Trace\n"
+>             else id)
 >       . produceAbsSynDecl . nl
 >       . produceTokToStringList
 >       . produceActionTable
@@ -86,6 +90,18 @@ Produce the complete output file.
 >  where
 >    n_starts = length starts'
 >    token = brack token_type'
+>    debugReductionTrace = False
+>    traceMessage rule nt toks =
+>      "reduce rule " ++ show rule ++ ": " ++
+>      token_names' ! nt ++ " -> " ++
+>      unwords [ "[" ++ token_names' ! tok ++ ", " ++
+>                showIndentRel rel ++ "]" | (tok, rel) <- toks ]
+>    showIndentRel rel = case words (show rel) of
+>      ["Eq"] -> "="
+>      ["Geq"] -> ">="
+>      ["Gt", n] -> replicate (read n) '>'
+>      ["Any"] -> "*"
+>      other -> unwords other
 >
 >    nowarn_opts = str "{-# OPTIONS_GHC -w #-}" . nl
 >       -- XXX Happy-generated code is full of warnings.  Some are easy to
@@ -243,9 +259,10 @@ happyMonadReduce to get polymorphic recursion.  Sigh.
 >       interleave "\n\n"
 >          (zipWith produceReduction (drop n_starts prods) [ n_starts .. ])
 
->    produceReduction (Production nt toks (code,vars_used) _) i
+>    produceReduction (Production nt tokss (code,vars_used) _) i
 
 >     | is_monad_prod && (use_monad || imported_identity')
+>     , let toks = map fst tokss
 >       = mkReductionHdr (showInt lt) monad_reduce
 >       . char '(' . interleave (" `HappyStk`\n" ++ indentStr) tokPatterns
 >       . str "happyRest) tk\n" . indent . str " = happyThen ("
@@ -256,6 +273,7 @@ happyMonadReduce to get polymorphic recursion.  Sigh.
 >       . str "\n" . indent . str ") (\\r -> happyReturn (" . this_absSynCon . str " r))"
 
 >     | specReduceFun lt
+>     , let toks = map fst tokss
 >       = mkReductionHdr id ("happySpecReduce_" ++ show lt)
 >       . interleave ("\n" ++ indentStr) tokPatterns
 >       . str " =  "
@@ -280,6 +298,7 @@ happyMonadReduce to get polymorphic recursion.  Sigh.
 >          )
 
 >       where
+>               toks = map fst tokss
 >               (code', is_monad_prod, monad_pass_token, monad_reduce)
 >                     = case code of
 >                         '%':'%':code1 -> (code1, True, True, "happyMonad2Reduce")
@@ -307,6 +326,7 @@ happyMonadReduce to get polymorphic recursion.  Sigh.
 >                       . reductionFun . strspace
 >
 >               reductionFun = str "happyReduction_" . shows i
+
 >
 >               tokPatterns
 >                | coerce = reverse (map mkDummyVar [1 .. length toks])
@@ -395,8 +415,8 @@ The token conversion function.
 >         doAction = str "happyDoAction i tk action"
 >         doToken (i,tok) = str (removeDollarDollar tok) . str " -> " . showInt (tokIndex i)
 
-Use a variable rather than '_' to replace '$$', so we can use it on
-the left hand side of '@'.
+Use a variable rather than \_ to replace \$\$, so we can use it on
+the left-hand side of \@.
 
 >         removeDollarDollar tok = case tok of
 >              TokenFixed t -> t
@@ -525,6 +545,10 @@ action array indexed by (terminal * last_state) + state
 >               . str ") [\n"
 >       . interleave' ",\n" (map reduceArrElem [n_starts..n_rules])
 >       . str "\n" . indent . str "]\n\n"
+>       . str "happyReductionStrings = "
+>       . shows [ traceMessage i nt toks
+>               | (i, Production nt toks _ _) <- zip [0..] prods ]
+>       . str "\n\n"
 >
 >    produceRuleArray -- rule number to (non-terminal number, rule length)
 >       = str "happyRuleArr :: HappyAddr\n"
@@ -830,12 +854,12 @@ have a special code path for `OldExpected`.
 >       | otherwise = str "happySeq = happyDontSeq\n\n"
 
 -----------------------------------------------------------------------------
-Replace all the $n variables with happy_vars, and return a list of all the
+Replace all the \$n variables with happy_vars, and return a list of all the
 vars used in this piece of code.
 
 > actionVal :: LRAction -> Int
-> actionVal (LR'Shift  state _) = state + 1
-> actionVal (LR'Reduce rule _)  = -(rule + 1)
+> actionVal (LR'Shift  state _ _) = state + 1
+> actionVal (LR'Reduce rule _ _) = -(rule + 1)
 > actionVal LR'Accept           = -1
 > actionVal (LR'Multiple _ a)   = actionVal a
 > actionVal LR'Fail             = 0
@@ -850,8 +874,8 @@ See notes under "Action Tables" above for some subtleties in this function.
 >   = case act of
 >
 >       -- use error reduction as the default action, if there is one.
->       LR'Reduce _ _                 -> act
->       LR'Multiple _ (LR'Reduce _ _) -> act
+>       LR'Reduce _ _ _                 -> act
+>       LR'Multiple _ (LR'Reduce _ _ _) -> act
 >
 >       -- if the error token is shifted or otherwise, don't generate
 >       -- a default reduction action.  This is *important*!
@@ -880,8 +904,8 @@ See notes under "Action Tables" above for some subtleties in this function.
 >     error_acts = [ act | (e, act) <- actions, e == errorTok ]
 >     catch_acts = [ act | (e, act) <- actions, e == catchTok ]
 >     reduces
->           =  [ act | (_, act@(LR'Reduce _ _)) <- actions ]
->           ++ [ act | (_, LR'Multiple _ act@(LR'Reduce _ _)) <- actions ]
+>           =  [ act | (_, act@(LR'Reduce _ _ _)) <- actions ]
+>           ++ [ act | (_, LR'Multiple _ act@(LR'Reduce _ _ _)) <- actions ]
 
 -----------------------------------------------------------------------------
 -- Generate packed parsing tables.
@@ -929,7 +953,7 @@ See notes under "Action Tables" above for some subtleties in this function.
 
 SG: If you want to know more about similar compression schemes, consult
       Storing a Sparse Table (https://dl.acm.org/doi/10.1145/359168.359175)
-One can think of the mapping @\(state,token) -> (offs ! state)+token@ as a hash
+One can think of the mapping @\ (state,token) -> (offs ! state)+token@ as a hash
 and @check@ as the way to detect "collisions" (i.e., default entries).
 
 > mkTables
@@ -985,7 +1009,7 @@ and @check@ as the way to detect "collisions" (i.e., default entries).
 >        shifted_catch_states = -- collect the states in which we have just shifted a catchTok
 >          nub [ to_state | (_from_state, acts) <- assocs action
 >                         , let (_err:catch:_) = assocs acts
->                         , (_tok, LR'Shift to_state _) <- return catch ]
+>                         , (_tok, LR'Shift to_state _ _) <- return catch ]
 >
 >        -- adjust terminals by -(fst_term+2), so they start at 2 (error is 0, catch is 1).
 >        --  (see ARRAY_NOTES)

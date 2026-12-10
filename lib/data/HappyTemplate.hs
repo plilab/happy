@@ -74,7 +74,13 @@ happyDoAction i tk st =
     HappyAccept           -> DEBUG_TRACE("accept.\n")
                              happyAccept i tk st
     HappyReduce rule      -> DEBUG_TRACE("reduce (rule " Happy_Prelude.++ Happy_Prelude.show (Happy_GHC_Exts.I# rule) Happy_Prelude.++ ")")
+#if defined(HAPPY_REDUCTION_TRACE)
+                             (Happy_Debug_Trace.trace
+                               (happyReductionStrings Happy_Prelude.!! (Happy_GHC_Exts.I# rule)) Happy_Prelude.$
+                                (happyReduceArr Happy_Data_Array.! (Happy_GHC_Exts.I# rule)) i tk st)
+#else
                              (happyReduceArr Happy_Data_Array.! (Happy_GHC_Exts.I# rule)) i tk st
+#endif
     HappyShift  new_state -> DEBUG_TRACE("shift, enter state " Happy_Prelude.++ Happy_Prelude.show (Happy_GHC_Exts.I# new_state) Happy_Prelude.++ "\n")
                              happyShift new_state i tk st
 
