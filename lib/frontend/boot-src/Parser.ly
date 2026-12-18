@@ -20,6 +20,7 @@ The parser.
 > %token
 >       id              { TokenInfo $$ TokId }
 >       spec_tokentype  { TokenKW      TokSpecId_TokenType }
+>       spec_indent     { TokenKW      TokSpecId_Indent }
 >       spec_token      { TokenKW      TokSpecId_Token }
 >       spec_name       { TokenKW      TokSpecId_Name }
 >       spec_partial    { TokenKW      TokSpecId_Partial }
@@ -47,7 +48,13 @@ The parser.
 >       "|"             { TokenKW      TokBar }
 >       "("             { TokenKW      TokParenL }
 >       ")"             { TokenKW      TokParenR }
+>       "["             { TokenKW      TokBraceL }
+>       "]"             { TokenKW      TokBraceR }
 >       ","             { TokenKW      TokComma }
+>       "="             { TokenKW      TokEq }
+>       ">="            { TokenKW      TokGeq }
+>       ">"             { TokenKW      TokGt }
+>       "*"             { TokenKW      TokStar }
 
 > %monad { P }
 > %lexer { lexTokenP } { TokenEOF }
@@ -82,24 +89,35 @@ The parser.
 >       | prod                          { [$1] }
 
 > prod :: { Prod String }
->       : terms prec code ";"           {% lineP >>= \l -> return (Prod $1 $3 l $2) }
->       | terms prec code               {% lineP >>= \l -> return (Prod $1 $3 l $2) }
+>       : annTerms prec code ";"           {% lineP >>= \l -> return (Prod $1 $3 l $2) }
+>       | annTerms prec code               {% lineP >>= \l -> return (Prod $1 $3 l $2) }
 
 > term :: { Term }
 >       : id                             { App $1 [] }
 >       | id "(" comma_terms ")"         { App $1 (reverse $3) }
 
-> terms :: { [Term] }
->       : terms_rev                      { reverse $1 }
->       |                                { [] }
-
-> terms_rev :: { [Term] }
->       : term                           { [$1] }
->       | terms_rev term                 { $2 : $1 }
-
 > comma_terms :: { [Term] }
 >       : term                           { [$1] }
 >       | comma_terms "," term           { $3 : $1 }
+
+> ann :: { IndentAnn }
+>       : "="                            { Eq }
+>       | ">="                           { Geq }
+>       | ">"                            { Gt }
+>       | "*"                            { Any }
+
+> annTerm :: { (Term, IndentAnn) }
+>       : id                             { (App $1 [], NoAnn) }
+>       | "[" id "," ann "]"             { (App $2 [], $4) }
+>       | id "(" comma_terms ")"         { (App $1 (reverse $3), NoAnn) }
+
+> annTerms :: { [(Term, IndentAnn)] }
+>       : annTerms_rev                   { reverse $1 }
+>       |                                { [] }
+
+> annTerms_rev :: { [(Term, IndentAnn)] }
+>       : annTerm                        { [$1] }
+>       | annTerms_rev annTerm           { $2 : $1 }
 
 > prec :: { Prec }
 >       : spec_prec id                  { PrecId $2 }
@@ -112,6 +130,7 @@ The parser.
 
 > tokInfo :: { Directive String }
 >       : spec_tokentype code           { TokenType $2 }
+>       | spec_indent code code code    { TokenIndent $2 $3 $4 }
 >       | spec_token tokenSpecs         { TokenSpec $2 }
 >       | spec_name id optStart         { TokenName $2 $3 False }
 >       | spec_partial id optStart      { TokenName $2 $3 True  }

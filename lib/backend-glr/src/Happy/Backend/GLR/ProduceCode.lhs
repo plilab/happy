@@ -320,16 +320,16 @@ It also shares identical reduction values as CAFs
 >     getTok = toGSym gsMap symInt
 >   mkAct act
 >    = case act of
->       LR'Shift newSt _ -> "Shift " ++ show newSt ++ " []"
->       LR'Reduce r    _ -> "Reduce " ++ "[" ++ mkRed r ++ "]"
+>       LR'Shift newSt _ _ -> "Shift " ++ show newSt ++ " []"
+>       LR'Reduce r    _ _ -> "Reduce " ++ "[" ++ mkRed r ++ "]"
 >       LR'Accept        -> "Accept"
->       LR'Multiple rs (LR'Shift st _)
+>       LR'Multiple rs (LR'Shift st _ _)
 >                        -> "Shift " ++ show st ++ " " ++ mkReds rs
 >       LR'Multiple rs r@(LR'Reduce{})
 >                        -> "Reduce " ++ mkReds (r:rs)
 >       _ -> error "writeActionTbl/mkAct: Unhandled case"
 >    where
->     mkReds rs = "[" ++ tail (concat [ "," ++ mkRed r | LR'Reduce r _ <- rs ]) ++ "]"
+>     mkReds rs = "[" ++ tail (concat [ "," ++ mkRed r | LR'Reduce r _ _ <- rs ]) ++ "]"
 
 >   mkRed r = "red_" ++ show r
 >   mkReductions = [ mkRedDefn p
@@ -460,7 +460,8 @@ Creating a type for storing semantic rules
 >          | i <- user_non_terminals g
 >          , let i_ty = typeOf i
 >          , j <- lookupProdsOfName g i  -- all prod numbers
->          , let Production _ ts (raw_code,dollar_vars) _ = lookupProdNo g j
+>          , let Production _ tss (raw_code,dollar_vars) _ = lookupProdNo g j
+>          , let ts = map fst tss
 >          , let var_mask = map (\x -> x - 1) vars_used
 >                           where vars_used = sort $ nub dollar_vars
 >          , let args = [ typeOf $ ts !! v | v <- var_mask ]
@@ -505,7 +506,8 @@ Creating a type for storing semantic rules
 >          | i <- user_non_terminals g
 >          , let i_ty = typeOf i
 >          , j <- lookupProdsOfName g i  -- all prod numbers
->          , let Production _ ts (code,dollar_vars) _ = lookupProdNo g j
+>          , let Production _ tss (code,dollar_vars) _ = lookupProdNo g j
+>          , let ts = map fst tss
 >          , let var_mask = map (\x -> x - 1) vars_used
 >                           where vars_used = sort $ nub dollar_vars
 >          , let ts_pats = [ (k+1,c) | k <- var_mask

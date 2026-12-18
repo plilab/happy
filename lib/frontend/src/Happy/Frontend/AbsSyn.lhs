@@ -7,9 +7,11 @@ Abstract syntax for grammar files.
 Here is the abstract syntax of the language we parse.
 
 > module Happy.Frontend.AbsSyn (
+>       IndentAnn(..),
 >       BookendedAbsSyn(..),
 >       AbsSyn(..), Directive(..),
 >       getTokenType, getTokenSpec, getParserNames, getLexer,
+>       getIndent,
 >       getImportedIdentity, getMonad, ErrorHandlerInfo(..), getError,
 >       getPrios, getPrioNames, getExpect, getErrorExpectedMode,
 >       getAttributes, getAttributetype, getAttributeGrammarExtras,
@@ -21,6 +23,14 @@ Here is the abstract syntax of the language we parse.
 > import Data.Char (isAlphaNum)
 > import Happy.Grammar
 > import Happy.Grammar.ExpressionWithHole
+
+> data IndentAnn
+>     = Eq
+>     | Geq
+>     | Gt
+>     | Any
+>     | NoAnn
+>   deriving Show
 
 > data BookendedAbsSyn
 >     = BookendedAbsSyn
@@ -43,7 +53,7 @@ Here is the abstract syntax of the language we parse.
 
 > data Prod e
 >     = Prod
->         [Term]               -- terms that make up the rule
+>         [(Term, IndentAnn)]               -- terms that make up the rule
 >         e                    -- code body that runs when the rule reduces
 >         Int                  -- line number
 >         Prec                 -- inline precedence annotation for the rule
@@ -68,6 +78,7 @@ generate some error messages.
 
 > data Directive a
 >       = TokenType     String                  -- %tokentype
+>       | TokenIndent   String String String   -- %indent { type } { token } { indent }
 >       | TokenSpec     [(a, TokenSpec)]        -- %token
 >       | TokenName     String (Maybe String) Bool -- %name/%partial (True <=> %partial)
 >       | TokenLexer    String String           -- %lexer
@@ -90,6 +101,13 @@ generate some error messages.
 >               [t] -> t
 >               []  -> error "no token type given"
 >               _   -> error "multiple token types"
+
+> getIndent :: [Directive t] -> Maybe (String, String, String)
+> getIndent ds
+>       = case [ (a,b,c) | TokenIndent a b c <- ds ] of
+>               [x] -> Just x
+>               []  -> Nothing
+>               _   -> error "multiple indent directives"
 
 > getParserNames :: [Directive t] -> [Directive t]
 > getParserNames ds = [ t | t@(TokenName _ _ _) <- ds ]

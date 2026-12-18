@@ -28,8 +28,10 @@ The Grammar data type.
 > import Data.Array
 > import Happy.Grammar.ExpressionWithHole (ExpressionWithHole)
 
+> import Happy.Indentation (IndentRel)
+
 > data Production eliminator
->       = Production Name [Name] (eliminator,[Int]) Priority
+>       = Production Name [(Name, IndentRel)] (eliminator,[Int]) Priority
 >       deriving Show
 
 > data TokenSpec
@@ -122,6 +124,7 @@ The Grammar data type.
 > data Directives
 >       = Directives {
 >               token_type        :: String,
+>               indent            :: Maybe (String, String, String),
 >               imported_identity :: Bool,
 >               monad             :: (Bool,String,String,String,String),
 >               expect            :: Maybe Int,
