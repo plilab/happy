@@ -34,6 +34,7 @@ The lexer.
 > data TokenId
 >       = TokId                 -- words and symbols
 >       | TokSpecId_TokenType   -- %tokentype
+>       | TokSpecId_Indent      -- %indent
 >       | TokSpecId_Token       -- %token
 >       | TokSpecId_Name        -- %name
 >       | TokSpecId_Partial     -- %partial
@@ -61,7 +62,13 @@ The lexer.
 >       | TokNum                -- Integer
 >       | TokParenL             -- (
 >       | TokParenR             -- )
+>       | TokBraceL             -- [
+>       | TokBraceR             -- ]
 >       | TokComma              -- ,
+>       | TokEq                 -- =
+>       | TokGeq                -- >=
+>       | TokGt                 -- >
+>       | TokStar               -- the * token
 >       deriving (Eq,Ord,Show)
 
 ToDo: proper text instance here, for use in parser error messages.
@@ -93,6 +100,13 @@ ToDo: proper text instance here, for use in parser error messages.
 >       ')'     -> cont (TokenKW TokParenR)
 >       ','     -> cont (TokenKW TokComma)
 
+>       '['     -> cont (TokenKW TokBraceL)
+>       ']'     -> cont (TokenKW TokBraceR)
+
+>       '='     -> cont (TokenKW TokEq)
+>       '>'     -> lexGt cont
+>       '*'     -> cont (TokenKW TokStar)
+
 >       _
 >         | isSpace c -> lexer cont
 >         |  c >= 'a' && c <= 'z'
@@ -108,6 +122,8 @@ followed by a special identifier.
 >       '%':rest -> cont (TokenKW TokDoublePercent) rest
 >       't':'o':'k':'e':'n':'t':'y':'p':'e':rest | end_of_id rest ->
 >               cont (TokenKW TokSpecId_TokenType) rest
+>       'i':'n':'d':'e':'n':'t':rest | end_of_id rest ->
+>               cont (TokenKW TokSpecId_Indent) rest
 >       't':'o':'k':'e':'n':rest | end_of_id rest ->
 >               cont (TokenKW TokSpecId_Token) rest
 >       'n':'a':'m':'e':rest | end_of_id rest ->
@@ -151,6 +167,10 @@ followed by a special identifier.
 > lexColon :: (Token -> Pfunc a) -> [Char] -> Int -> ParseResult a
 > lexColon cont (':':rest) = cont (TokenKW TokDoubleColon) rest
 > lexColon cont rest       = cont (TokenKW TokColon) rest
+
+> lexGt :: (Token -> Pfunc a) -> [Char] -> Int -> ParseResult a
+> lexGt cont ('=':rest) = cont (TokenKW TokGeq) rest
+> lexGt cont rest       = cont (TokenKW TokGt) rest
 
 > lexId :: (Token -> Pfunc a) -> Char -> String -> Int -> ParseResult a
 > lexId cont c rest =

@@ -95,6 +95,24 @@ happyTrace string expr = unsafePerformIO $ do
 #define DEBUG_TRACE(s)    {- nothing -}
 #endif
 
+#if defined(HAPPY_SHIFT_TRACE)
+#define SHIFT_TRACE(s)    DEBUG_TRACE(s)
+#else
+#define SHIFT_TRACE(s)    {- nothing -}
+#endif
+
+#if defined(HAPPY_REDUCTION_TRACE)
+#define REDUCTION_TRACE(s) DEBUG_TRACE(s)
+#else
+#define REDUCTION_TRACE(s) {- nothing -}
+#endif
+
+#if defined(HAPPY_STATE_TRACE)
+#define STATE_TRACE(s)    DEBUG_TRACE(s)
+#else
+#define STATE_TRACE(s)    {- nothing -}
+#endif
+
 
 
 doParse = glr_parse
@@ -190,6 +208,7 @@ reduceAll
 reduceAll _ tok [] = return []
 reduceAll cyclic_names itok@(i,tok) (stk:stks)
  = do
+     STATE_TRACE("state " ++ show (IBOX(this_state)) ++ ", token " ++ show tok ++ "\n")
      case action this_state tok of
        Accept      -> reduceAll [] itok stks
        Error       -> reduceAll [] itok stks
@@ -206,6 +225,8 @@ reduceAll cyclic_names itok@(i,tok) (stk:stks)
                    ]
                    -- WARNING: incomplete if more than one Empty in a prod(!)
                    -- WARNING: can avoid by splitting emps/non-emps
+        REDUCTION_TRACE("reductions: " ++ show (length reds)
+                        ++ " on " ++ show itok ++ "\n")
         DEBUG_TRACE(unlines $ ("Packing reds = " ++ show (length reds))
                             : map show reds)
         stks' <- foldM (pack i) stks reds
@@ -218,6 +239,7 @@ shiftAll :: (Int, GSymbol) -> [(FStack, Int)] -> PM [FStack]
 shiftAll tok [] = return []
 shiftAll (j,tok) stks
  = do
+        SHIFT_TRACE("shift token " ++ show tok ++ " at " ++ show j ++ "\n")
         let end = j + 1
         let key = end `seq` (j,end,tok)
         newNode key
@@ -406,7 +428,7 @@ merge stks
    | IBOX(st) <- nub (map (\s -> IBOX(top s)) stks)
    , let ch  = concat  [ x | TS st2 _ _ x <- stks, UEQ(st,st2) ]
          ss  = mkss    [ s | TS st2 _ s _ <- stks, UEQ(st,st2) ]
-         (BANG IBOX(id)) = head [ IBOX(i) | TS st2 i _ _ <- stks, UEQ(st,st2) ]
+         (BANG(IBOX(id))) = head [ IBOX(i) | TS st2 i _ _ <- stks, UEQ(st,st2) ]
           -- reuse of id is ok, since merge discards old stacks
    ]
    where
